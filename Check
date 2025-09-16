@@ -1,0 +1,77 @@
+WITH tx AS(
+    SELECT 
+        to,
+        value
+    FROM erc20_linea.evt_transfer
+    WHERE contract_address = 0xd83af4fbd77f3ab65c3b1dc4b38d7e67aecf599a
+),
+lxp_raw AS (
+    SELECT
+        to AS wallet,
+        SUM(value) / 1e18 AS lxp
+    FROM
+        tx
+    GROUP BY
+        to
+    HAVING
+        SUM(value) > 0
+),
+lxp_sybil AS (
+    SELECT
+        Wallet as wallet
+    FROM
+        dune.patriciaga.dataset_linea_no_poh
+),
+lam_tx AS(
+    SELECT 
+        to,
+        value
+    FROM erc20_linea.evt_transfer
+    WHERE contract_address = 0xe158cacce6f5713f5739a7d7af0db60116187687
+),
+lam_raw AS (
+    SELECT
+        to AS wallet,
+        SUM(value) / 1e18 AS lam
+    FROM
+        lam_tx
+    GROUP BY
+        to
+    HAVING
+        SUM(value) > 0
+),
+lxpl_tx AS(
+    SELECT 
+        to,
+        value
+    FROM erc20_linea.evt_transfer
+    WHERE contract_address = 0xBC8f4663470229Fd4CA3686A24792d93Dd800216
+),
+lxpl_raw AS (
+    SELECT
+        to AS wallet,
+        SUM(value) / 1e18 AS lxpl
+    FROM
+        lxpl_tx
+    GROUP BY
+        to
+    HAVING
+        SUM(value) > 0
+)
+
+-- Основна таблиця з потрібними колонками
+SELECT 
+    lxp_raw.wallet, 
+    lxp_raw.lxp AS LXP,
+    lam_raw.lam AS LAM,
+    -- Обчислення tokens для кожного рядка
+    lxp_raw.lxp * lam_raw.lam * 1000000000 AS tokens
+FROM lxp_raw
+LEFT JOIN lxp_sybil ON lxp_raw.wallet = lxp_sybil.wallet
+LEFT JOIN lam_raw ON lxp_raw.wallet = lam_raw.wallet
+LEFT JOIN lxpl_raw ON lxp_raw.wallet = lxpl_raw.wallet
+WHERE 
+    lxp_sybil.wallet IS NULL 
+    AND lxp_raw.wallet IS NOT NULL
+    AND lam_raw.lam > 0
+ORDER BY tokens DESC;
